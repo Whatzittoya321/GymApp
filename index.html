@@ -48,6 +48,7 @@ svg{width:100%;height:auto;display:block}
 #rest button{background:transparent;color:var(--btnt);border:1px solid currentColor}
 #bk textarea{min-height:130px;margin-top:10px;font-size:12px}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin-top:8px}.day{background:var(--bg);border-radius:6px;padding:4px 0;min-height:46px;font-size:14px}.day.fut{opacity:.35}.day.today{outline:2px solid var(--ink)}.day div{display:flex;gap:2px;justify-content:center;flex-wrap:wrap;margin-top:2px}.day i{width:8px;height:8px;border-radius:50%;display:block}
+.exrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed var(--line)}.exn{flex:1;font-weight:500;overflow-wrap:anywhere}.exrow button{min-width:40px}.exrow button:disabled{opacity:.3}.addrow{display:flex;gap:8px;margin-top:10px}.addrow input{flex:1;min-width:0}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:500;font-size:14px}
 </style>
 </head>
 <body>
@@ -138,17 +139,35 @@ function showBackup(){document.getElementById("bk").innerHTML='<textarea id="bt"
 function copyBackup(){var t=document.getElementById("bt");t.select();try{navigator.clipboard.writeText(t.value)}catch(e){document.execCommand("copy")}}
 function importBackup(){document.getElementById("bk").innerHTML='<textarea id="bt" placeholder="Backup hier einfügen"></textarea><button class="sm" style="margin-top:8px" onclick="doImport()">Einspielen</button>'}
 function doImport(){try{var o=JSON.parse(document.getElementById("bt").value);if(!o.plans||!o.logs)throw 0;if(!confirm("Alle aktuellen Daten ersetzen?"))return;S=o;save();render()}catch(e){alert("Das Backup konnte nicht gelesen werden.")}}
-function editPlan(id){
-var p=S.plans.filter(function(x){return x.id==id})[0]||{name:"",cat:"gym",ex:[]};
-var o="";for(var k in CATS)o+='<option value="'+k+'"'+(k==p.cat?" selected":"")+'>'+CATS[k]+'</option>';
-document.getElementById("pf").innerHTML='<div class="card"><label for="pn">Name</label><input id="pn" value="'+esc(p.name)+'"><label for="pc">Kategorie</label><select id="pc">'+o+'</select><label for="pe">Übungen (eine pro Zeile)</label><textarea id="pe">'+esc(p.ex.join("\n"))+'</textarea><div class="row" style="margin-top:12px"><button onclick="savePlan('+(id||0)+')">Plan speichern</button><button class="ghost" onclick="render()">Abbrechen</button></div></div>';
-document.getElementById("pn").focus()}
-function savePlan(id){var n=document.getElementById("pn").value.trim(),c=document.getElementById("pc").value,
-ex=document.getElementById("pe").value.split("\n").map(function(s){return s.trim()}).filter(Boolean);
-if(!n){alert("Bitte einen Namen eingeben.");return}
-if(id){var p=S.plans.filter(function(x){return x.id==id})[0];p.name=n;p.cat=c;p.ex=ex}
-else S.plans.push({id:Date.now(),name:n,cat:c,ex:ex});
-save();render()}
+var PE=null;
+var SUG={gym:["Bankdrücken","Kniebeugen","Kreuzheben","Schulterdrücken","Rudern","Klimmzüge","Latzug","Beinpresse","Ausfallschritte","Bizepscurls","Trizepsdrücken","Plank"],
+stretching:["Hüftbeuger","Hamstrings","Quadrizeps","Waden","Brust","Schulter","Nacken","Brustwirbelsäule","Gesäß","Unterer Rücken"],
+baseball:["Aufwärmwürfe","Weitwürfe","Präzisionswürfe","Schlagübung am Tee","Fielding-Drills","Sprints","Rotatorenmanschette (Band)"]};
+function sugList(){var seen={},out=[];PE.ex.forEach(function(n){seen[n]=1});
+function add(n){if(!seen[n]){seen[n]=1;out.push(n)}}
+S.logs.forEach(function(l){if(l.cat==PE.cat)l.ex.forEach(function(e){add(e.n)})});
+S.plans.forEach(function(q){if(q.cat==PE.cat)q.ex.forEach(add)});
+SUG[PE.cat].forEach(add);return out.slice(0,16)}
+function editPlan(id){var p=S.plans.filter(function(x){return x.id==id})[0]||{name:"",cat:"gym",ex:[]};
+PE={id:id||0,name:p.name,cat:p.cat,ex:p.ex.slice(),draft:""};drawPE();
+var f=document.getElementById("pf");if(f.scrollIntoView)f.scrollIntoView({block:"start"});document.getElementById("pn").focus()}
+function drawPE(){
+var o="";for(var k in CATS)o+='<option value="'+k+'"'+(k==PE.cat?" selected":"")+'>'+CATS[k]+'</option>';
+var h='<div class="card '+PE.cat+'"><label for="pn" style="margin-top:0">Name</label><input id="pn" value="'+esc(PE.name)+'" oninput="PE.name=this.value"><label for="pc">Kategorie</label><select id="pc" onchange="PE.cat=this.value;drawPE()">'+o+'</select><label>Übungen</label>';
+if(!PE.ex.length)h+='<p class="mute" style="margin:0">Noch keine Übungen. Tippe unten auf einen Vorschlag oder gib einen Namen ein.</p>';
+PE.ex.forEach(function(n,i){h+='<div class="exrow"><span class="exn">'+esc(n)+'</span><button class="ghost sm" aria-label="Nach oben" onclick="mvEx('+i+',-1)"'+(i==0?" disabled":"")+'>↑</button><button class="ghost sm" aria-label="Nach unten" onclick="mvEx('+i+',1)"'+(i==PE.ex.length-1?" disabled":"")+'>↓</button><button class="del" aria-label="Entfernen" onclick="rmPE('+i+')">✕</button></div>'});
+h+='<div class="addrow"><input id="pa" placeholder="Neue Übung" value="'+esc(PE.draft)+'" oninput="PE.draft=this.value" onkeydown="if(event.key===\'Enter\'){event.preventDefault();addPE()}"><button onclick="addPE()">Hinzufügen</button></div>';
+var sg=sugList();if(sg.length){h+='<p class="mute" style="margin:12px 0 6px">Vorschläge zum Antippen</p><div class="chips">'+sg.map(function(n){return'<button class="chip" data-n="'+esc(n)+'" onclick="addPE(this.dataset.n)">+ '+esc(n)+'</button>'}).join("")+'</div>'}
+h+='<div class="row" style="margin-top:14px"><button onclick="savePlan()">Plan speichern</button><button class="ghost" onclick="render()">Abbrechen</button></div></div>';
+document.getElementById("pf").innerHTML=h}
+function addPE(n){var v=(n||PE.draft||"").trim();if(!v)return;if(PE.ex.indexOf(v)<0)PE.ex.push(v);if(!n)PE.draft="";drawPE();if(!n)document.getElementById("pa").focus()}
+function rmPE(i){PE.ex.splice(i,1);drawPE()}
+function mvEx(i,d){var j=i+d;if(j<0||j>=PE.ex.length)return;var t=PE.ex[i];PE.ex[i]=PE.ex[j];PE.ex[j]=t;drawPE()}
+function savePlan(){var n=PE.name.trim();if(!n){alert("Bitte einen Namen eingeben.");return}
+var dr=(PE.draft||"").trim();if(dr&&PE.ex.indexOf(dr)<0)PE.ex.push(dr);
+if(PE.id){var p=S.plans.filter(function(x){return x.id==PE.id})[0];p.name=n;p.cat=PE.cat;p.ex=PE.ex}
+else S.plans.push({id:Date.now(),name:n,cat:PE.cat,ex:PE.ex});
+PE=null;save();render()}
 function delPlan(id){if(confirm("Plan löschen? Bisherige Trainings bleiben erhalten.")){S.plans=S.plans.filter(function(x){return x.id!=id});save();render()}}
 
 /* Fortschritt */
