@@ -49,6 +49,8 @@ svg{width:100%;height:auto;display:block}
 #bk textarea{min-height:130px;margin-top:10px;font-size:12px}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin-top:8px}.day{background:var(--bg);border-radius:6px;padding:4px 0;min-height:46px;font-size:14px}.day.fut{opacity:.35}.day.today{outline:2px solid var(--ink)}.day div{display:flex;gap:2px;justify-content:center;flex-wrap:wrap;margin-top:2px}.day i{width:8px;height:8px;border-radius:50%;display:block}
 .exrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed var(--line)}.exn{flex:1;font-weight:500;overflow-wrap:anywhere}.exrow button{min-width:40px}.exrow button:disabled{opacity:.3}.addrow{display:flex;gap:8px;margin-top:10px}.addrow input{flex:1;min-width:0}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{background:transparent;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:500;font-size:14px}
+.swrun{margin-top:10px}.swt{font-size:44px;display:block;margin-bottom:8px}button:disabled{opacity:.4}
+.chip.on{background:var(--btn);color:var(--btnt);border-color:var(--btn)}
 </style>
 </head>
 <body>
@@ -60,17 +62,18 @@ svg{width:100%;height:auto;display:block}
 </nav>
 <script>
 var CATS={gym:"Gym",stretching:"Stretching",baseball:"Baseball"};
-var KEY="trainingslog-v1",S,view="train",selEx="";
+var KEY="trainingslog-v1",S,view="train",selEx="",VL=20;
 function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 if(!S)S={plans:[
 {id:1,name:"Oberkörper",cat:"gym",ex:["Bankdrücken","Rudern","Schulterdrücken","Klimmzüge"]},
 {id:2,name:"Beine",cat:"gym",ex:["Kniebeugen","Rumänisches Kreuzheben","Ausfallschritte"]},
 {id:3,name:"Beweglichkeit",cat:"stretching",ex:["Hüftbeuger","Hamstrings","Schulter-Dehnung","Brustwirbelsäule"]},
 {id:4,name:"Wurftraining",cat:"baseball",ex:["Aufwärmwürfe","Weitwürfe","Präzisionswürfe","Schlagübung am Tee"]}],logs:[],active:null}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+var warned=0;function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){if(!warned){warned=1;alert("Speichern fehlgeschlagen. Bitte erstelle unter „Pläne“ ein Backup.")}}}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function unit(cat){return cat=="gym"?["kg","Wdh"]:cat=="stretching"?["","Sek"]:["km/h","Wdh"]}
-function fmtSet(cat,s){var t=cat=="gym"?s.a+" kg × "+s.b:cat=="stretching"?s.b+" Sek":s.b+" Wdh"+(s.a?" @ "+s.a+" km/h":"");return t+(s.w?" (Aufwärmen)":"")}
+function fmtDur(x){x=Math.round(+x);return x<60?x+" Sek":Math.floor(x/60)+":"+("0"+x%60).slice(-2)+" Min"}
+function fmtSet(cat,s){var t=cat=="gym"?s.a+" kg × "+s.b:cat=="stretching"?fmtDur(s.b):s.b+" Wdh"+(s.a?" @ "+s.a+" km/h":"");return t+(s.w?" (Aufwärmen)":"")}
 function d(t){return new Date(t).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit",year:"2-digit"})}
 function go(v){view=v;render()}
 document.querySelectorAll("nav button").forEach(function(b){b.onclick=function(){go(b.dataset.v)}});
@@ -80,7 +83,7 @@ document.querySelectorAll("nav button").forEach(function(b){b.className=b.datase
 var t=document.getElementById("t"),a=document.getElementById("app");
 if(view=="train"){t.textContent="Training";a.innerHTML=vTrain()}
 else if(view=="plans"){t.textContent="Pläne";a.innerHTML=vPlans()}
-else{t.textContent="Fortschritt";a.innerHTML=vProg()}}
+else{t.textContent="Fortschritt";a.innerHTML=vProg()}swLoop()}
 
 /* Training */
 function vTrain(){
@@ -92,14 +95,14 @@ if(!S.plans.length)h+='<div class="card"><p>Noch kein Plan vorhanden. Lege unter
 h+='<div class="row" style="margin-top:12px"><button class="ghost" onclick="startFree()">Freies Training</button></div>';
 return h}
 var h='<div class="card '+A.cat+'"><div class="row sp"><div><h2>'+esc(A.name)+'</h2><span class="tag">'+CATS[A.cat]+'</span></div><button onclick="finish()">Beenden</button></div></div>';
-h+=restCtl();var u=unit(A.cat);
+if(A.cat=="gym")h+=restCtl();var u=unit(A.cat);
 A.ex.forEach(function(e,i){
 var last=e.sets[e.sets.length-1]||{a:"",b:""};
 h+='<div class="card '+A.cat+'"><div class="row sp"><h2>'+esc(e.n)+'</h2><button class="del" onclick="rmEx('+i+')">Entfernen</button></div>';
 e.sets.forEach(function(s,j){h+='<div class="set"><span class="mute">Satz '+(j+1)+'</span><span class="num">'+fmtSet(A.cat,s)+'</span><button class="del" style="margin-left:auto" onclick="rmSet('+i+','+j+')">✕</button></div>'});
-h+='<div class="row" style="margin-top:10px">';
+if(A.cat=="stretching"){h+=swBlock(i)+'</div>'}else{h+='<div class="row" style="margin-top:10px">';
 if(u[0])h+='<input class="in" id="a'+i+'" type="number" inputmode="decimal" step="0.5" placeholder="'+u[0]+'" value="'+esc(last.a)+'">';
-h+='<input class="in" id="b'+i+'" type="number" inputmode="numeric" placeholder="'+u[1]+'" value="'+esc(last.b)+'"><label class="mute" style="margin:0;font-weight:400;white-space:nowrap"><input type="checkbox" id="w'+i+'" style="width:auto"> Aufwärmen</label><button onclick="addSet('+i+')">Satz speichern</button></div></div>'});
+h+='<input class="in" id="b'+i+'" type="number" inputmode="numeric" placeholder="'+u[1]+'" value="'+esc(last.b)+'"><label class="mute" style="margin:0;font-weight:400;white-space:nowrap"><input type="checkbox" id="w'+i+'" style="width:auto"> Aufwärmen</label><button onclick="addSet('+i+')">Satz speichern</button></div></div>'}});
 h+='<button class="ghost" onclick="addEx()">Übung hinzufügen</button>';
 return h}
 function start(id){var p=S.plans.filter(function(x){return x.id==id})[0];
@@ -107,14 +110,25 @@ S.active={pid:p.id,cat:p.cat,name:p.name,t:Date.now(),ex:p.ex.map(function(n){re
 function startFree(){var c=prompt("Kategorie: gym, stretching oder baseball","gym");if(!c||!CATS[c.trim().toLowerCase()])return;
 S.active={cat:c.trim().toLowerCase(),name:"Freies Training",t:Date.now(),ex:[]};save();render()}
 function addEx(){var n=prompt("Name der Übung");if(n&&n.trim()){S.active.ex.push({n:n.trim(),sets:[]});save();render()}}
-function rmEx(i){if(confirm("Übung entfernen?")){S.active.ex.splice(i,1);save();render()}}
+function rmEx(i){if(confirm("Übung entfernen?")){S.active.run=null;S.active.ex.splice(i,1);save();render()}}
 function rmSet(i,j){S.active.ex[i].sets.splice(j,1);save();render()}
 function addSet(i){var ae=document.getElementById("a"+i),b=document.getElementById("b"+i).value,w=document.getElementById("w"+i).checked;
 if(!b)return;var cat=S.active.cat;S.active.ex[i].sets.push({a:ae?(ae.value||(cat=="gym"?"0":"")):"",b:b,w:w});save();render();var rs=S.rest==null?90:S.rest;if(cat=="gym"&&!w&&rs>0)startRest(rs)}
-function finish(){var A=S.active;
+function finish(){var A=S.active;swCommit();
 var ex=A.ex.filter(function(e){return e.sets.length});
 if(!ex.length){if(confirm("Keine Sätze erfasst. Training verwerfen?")){S.active=null;save();render()}return}
 S.logs.push({t:Date.now(),pid:A.pid,name:A.name,cat:A.cat,ex:ex});S.active=null;save();go("prog")}
+
+/* Stretching-Stoppuhr */
+function swBlock(i){var r=S.active.run;
+if(r&&r.i==i)return '<div class="swrun"><span class="num swt" id="swc">0:00</span><div class="row"><button onclick="swStop()">Stopp und speichern</button><button class="ghost" onclick="swCancel()">Verwerfen</button></div></div>';
+return '<div class="row" style="margin-top:10px"><button onclick="swStart('+i+')"'+(r?" disabled":"")+'>Start</button><span class="mute">'+(r?"Eine andere Übung läuft noch.":"Starte, sobald du in der Dehnung bist.")+'</span></div>'}
+function swStart(i){if(S.active.run)return;S.active.run={i:i,t0:Date.now()};save();render()}
+function swCommit(){var r=S.active&&S.active.run;if(!r)return;var sec=Math.round((Date.now()-r.t0)/1000);S.active.run=null;if(sec>=1)S.active.ex[r.i].sets.push({a:"",b:String(sec)})}
+function swStop(){swCommit();save();render()}
+function swCancel(){S.active.run=null;save();render()}
+var swt;function swTick(){var r=S.active&&S.active.run,e=document.getElementById("swc");if(r&&e){var x=Math.floor((Date.now()-r.t0)/1000);e.textContent=Math.floor(x/60)+":"+("0"+x%60).slice(-2)}}
+function swLoop(){clearInterval(swt);if(S.active&&S.active.run){swt=setInterval(swTick,250);swTick()}}
 
 /* Plan-Tracking */
 function planLogs(p){return S.logs.filter(function(l){return l.pid?l.pid==p.id:(l.name==p.name&&l.cat==p.cat)})}
@@ -132,8 +146,8 @@ S.plans.forEach(function(p){var L=planLogs(p);h+='<div class="card '+p.cat+'"><s
 /* Pläne */
 function vPlans(){
 var h='<button onclick="editPlan()">Neuen Plan anlegen</button><div id="pf"></div>';
-S.plans.forEach(function(p){h+='<div class="card '+p.cat+'"><div class="row sp"><div><h2>'+esc(p.name)+'</h2><span class="tag">'+CATS[p.cat]+'</span></div><div class="row"><button class="ghost sm" onclick="editPlan('+p.id+')">Ändern</button><button class="del" onclick="delPlan('+p.id+')">Löschen</button></div></div><p class="mute" style="margin:6px 0 0">'+p.ex.map(esc).join(", ")+'</p></div>'});
-h+='<div class="card"><h2>Datensicherung</h2><p class="mute">Kopiere dein Backup und speichere es z. B. in einer Notiz. Zum Wiederherstellen fügst du es hier wieder ein.</p><div class="row"><button class="ghost sm" onclick="showBackup()">Backup anzeigen</button><button class="ghost sm" onclick="importBackup()">Backup einspielen</button></div><div id="bk"></div></div>';
+S.plans.forEach(function(p,i){h+='<div class="card '+p.cat+'"><div class="row sp"><div><h2>'+esc(p.name)+'</h2><span class="tag">'+CATS[p.cat]+'</span></div><div class="row"><button class="ghost sm" aria-label="Nach oben" onclick="mvPlan('+i+',-1)"'+(i==0?" disabled":"")+'>↑</button><button class="ghost sm" aria-label="Nach unten" onclick="mvPlan('+i+',1)"'+(i==S.plans.length-1?" disabled":"")+'>↓</button><button class="ghost sm" onclick="editPlan('+p.id+')">Ändern</button><button class="del" onclick="delPlan('+p.id+')">Löschen</button></div></div><p class="mute" style="margin:6px 0 0">'+p.ex.map(esc).join(", ")+'</p></div>'});
+h+='<div class="card"><h2>Datensicherung</h2><p class="mute">'+S.logs.length+' Einheiten gespeichert (ca. '+Math.round(JSON.stringify(S).length/1024)+' KB), ohne Zeitlimit.</p><p class="mute">Kopiere dein Backup und speichere es z. B. in einer Notiz. Zum Wiederherstellen fügst du es hier wieder ein.</p><div class="row"><button class="ghost sm" onclick="showBackup()">Backup anzeigen</button><button class="ghost sm" onclick="importBackup()">Backup einspielen</button></div><div id="bk"></div></div>';
 return h}
 function showBackup(){document.getElementById("bk").innerHTML='<textarea id="bt" readonly></textarea><button class="sm" style="margin-top:8px" onclick="copyBackup()">In Zwischenablage kopieren</button>';document.getElementById("bt").value=JSON.stringify(S)}
 function copyBackup(){var t=document.getElementById("bt");t.select();try{navigator.clipboard.writeText(t.value)}catch(e){document.execCommand("copy")}}
@@ -168,6 +182,9 @@ var dr=(PE.draft||"").trim();if(dr&&PE.ex.indexOf(dr)<0)PE.ex.push(dr);
 if(PE.id){var p=S.plans.filter(function(x){return x.id==PE.id})[0];p.name=n;p.cat=PE.cat;p.ex=PE.ex}
 else S.plans.push({id:Date.now(),name:n,cat:PE.cat,ex:PE.ex});
 PE=null;save();render()}
+function mvPlan(i,dd){var j=i+dd;if(j<0||j>=S.plans.length)return;var t=S.plans[i];S.plans[i]=S.plans[j];S.plans[j]=t;save();render()}
+function setRange(v){S.range=v;save();render()}
+function setYz(v){S.yz=!!v;save();render()}
 function delPlan(id){if(confirm("Plan löschen? Bisherige Trainings bleiben erhalten.")){S.plans=S.plans.filter(function(x){return x.id!=id});save();render()}}
 
 /* Fortschritt */
@@ -183,24 +200,28 @@ var o=keys.map(function(k){var p=k.split("|");return'<option value="'+esc(k)+'"'
 var cat=selEx.split("|")[0],en=selEx.split("|")[1];
 var pts=[];S.logs.forEach(function(l){if(l.cat!=cat)return;l.ex.forEach(function(e){if(e.n==en)pts.push({t:l.t,v:best(cat,e)})})});
 var lab=cat=="gym"?"Bestes Gewicht (kg)":cat=="stretching"?"Längste Haltedauer (Sek)":"Wiederholungen gesamt";
-h+='<div class="card '+cat+'"><label for="ex" style="margin-top:0">Übung</label><select id="ex" onchange="selEx=this.value;render()">'+o+'</select><p class="mute" style="margin:10px 0 4px">'+lab+'</p>'+chart(pts)+'</div>';
+var RG=S.range||"90",t0=RG=="all"?null:Date.now()-(+RG)*864e5;
+var vis=t0==null?pts:pts.filter(function(x){return x.t>=t0});
+function chp(list,cur,fn){return '<div class="chips" style="margin-top:8px">'+list.map(function(r){return '<button class="chip'+(String(cur)==String(r[0])?" on":"")+'" onclick="'+fn+'(\''+r[0]+'\')">'+r[1]+'</button>'}).join("")+'</div>'}
+h+='<div class="card '+cat+'"><label for="ex" style="margin-top:0">Übung</label><select id="ex" onchange="selEx=this.value;render()">'+o+'</select>'+chp([["28","4 Wochen"],["90","3 Monate"],["365","1 Jahr"],["all","Alles"]],RG,"setRange")+chp([[0,"Y-Achse automatisch"],[1,"Y-Achse ab 0"]],S.yz?1:0,"setYz")+'<p class="mute" style="margin:10px 0 4px">'+lab+', '+vis.length+' Einheiten im Zeitraum</p>'+(vis.length?chart(vis,t0):'<p class="mute">Keine Einheiten in diesem Zeitraum.</p>')+'</div>';
 h+='<h2 style="margin-top:18px">Verlauf</h2>';
-S.logs.slice().reverse().forEach(function(l,ri){var i=S.logs.length-1-ri;
+S.logs.slice().reverse().slice(0,VL).forEach(function(l,ri){var i=S.logs.length-1-ri;
 h+='<div class="card '+l.cat+'"><div class="row sp"><div><strong>'+esc(l.name)+'</strong> <span class="mute">'+d(l.t)+'</span></div><button class="del" onclick="delLog('+i+')">Löschen</button></div>';
 l.ex.forEach(function(e){h+='<div class="mute" style="margin-top:6px"><strong style="color:var(--ink)">'+esc(e.n)+':</strong> '+e.sets.map(function(s){return fmtSet(l.cat,s)}).join(", ")+'</div>'});h+='</div>'});
+if(S.logs.length>VL)h+='<div class="row"><button class="ghost" onclick="VL+=20;render()">Mehr anzeigen ('+(S.logs.length-VL)+' weitere)</button><button class="ghost" onclick="VL=1e9;render()">Alle anzeigen</button></div>';
 return h}
 function delLog(i){if(confirm("Einheit löschen?")){S.logs.splice(i,1);save();render()}}
-function chart(p){
-if(!p.length)return"";
-var W=320,H=140,m=26,max=Math.max.apply(null,p.map(function(x){return x.v}))||1,min=Math.min.apply(null,p.map(function(x){return x.v}));
-if(min==max){min=0}
-var X=function(i){return p.length==1?W/2:m+i*(W-2*m)/(p.length-1)},Y=function(v){return H-m-(v-min)/(max-min)*(H-2*m)};
-var pl=p.map(function(x,i){return X(i)+","+Y(x.v)}).join(" ");
-var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Fortschrittsdiagramm"><line x1="'+m+'" y1="'+(H-m)+'" x2="'+(W-m)+'" y2="'+(H-m)+'" stroke="var(--line)"/>';
-if(p.length>1)s+='<polyline points="'+pl+'" fill="none" stroke="var(--c)" stroke-width="3"/>';
-p.forEach(function(x,i){s+='<circle cx="'+X(i)+'" cy="'+Y(x.v)+'" r="4.5" fill="var(--c)"/>';
-if(p.length<=8||i==p.length-1)s+='<text x="'+X(i)+'" y="'+(Y(x.v)-9)+'" text-anchor="middle" font-size="11" fill="var(--ink)">'+x.v+'</text>'});
-s+='<text x="'+m+'" y="'+(H-8)+'" font-size="10" fill="var(--mute)">'+d(p[0].t)+'</text><text x="'+(W-m)+'" y="'+(H-8)+'" text-anchor="end" font-size="10" fill="var(--mute)">'+d(p[p.length-1].t)+'</text></svg>';
+function chart(p,t0){
+var W=320,H=150,m=30,ys=p.map(function(x){return x.v}),max=Math.max.apply(null,ys)||1,min=S.yz?0:Math.min.apply(null,ys);
+if(min==max)min=0;
+var ta=t0==null?p[0].t:t0,tb=t0==null?p[p.length-1].t:Date.now(),sp=tb-ta;
+var X=function(t){return sp<=0?W/2:m+(t-ta)/sp*(W-2*m)},Y=function(v){return H-m-(v-min)/(max-min)*(H-2*m-6)};
+var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Fortschrittsdiagramm"><line x1="'+m+'" y1="'+(H-m)+'" x2="'+(W-m+6)+'" y2="'+(H-m)+'" stroke="var(--line)"/>';
+s+='<text x="'+(m-5)+'" y="'+(Y(max)+3)+'" text-anchor="end" font-size="9" fill="var(--mute)">'+max+'</text><text x="'+(m-5)+'" y="'+(Y(min)+3)+'" text-anchor="end" font-size="9" fill="var(--mute)">'+min+'</text>';
+if(p.length>1)s+='<polyline points="'+p.map(function(x){return X(x.t)+","+Y(x.v)}).join(" ")+'" fill="none" stroke="var(--c)" stroke-width="2.5"/>';
+p.forEach(function(x,i){s+='<circle cx="'+X(x.t)+'" cy="'+Y(x.v)+'" r="'+(p.length>40?2.5:4.5)+'" fill="var(--c)"/>';
+if(p.length<=8||i==p.length-1)s+='<text x="'+X(x.t)+'" y="'+(Y(x.v)-9)+'" text-anchor="middle" font-size="11" fill="var(--ink)">'+x.v+'</text>'});
+s+='<text x="'+m+'" y="'+(H-8)+'" font-size="10" fill="var(--mute)">'+d(ta)+'</text><text x="'+(W-m)+'" y="'+(H-8)+'" text-anchor="end" font-size="10" fill="var(--mute)">'+d(tb)+'</text></svg>';
 return s}
 var rest=null,rt;
 function startRest(s){unlock();rest=Date.now()+s*1000;if(S.lockMode)arm(s);else try{navigator.wakeLock.request("screen").then(function(x){wl=x}).catch(function(){})}catch(e){}document.getElementById("rest").innerHTML='<span class="num" id="rl"></span><span class="row"><button class="sm" onclick="adj(-15)">−15</button><button class="sm" onclick="adj(15)">+15</button><button class="sm" onclick="stopRest()">Stop</button></span>';document.getElementById("rest").hidden=false;tick();clearInterval(rt);rt=setInterval(tick,500)}
